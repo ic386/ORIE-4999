@@ -19,6 +19,8 @@ make test              # 33 tests on synthetic data, no network needed
 ```
 
 - **Without Make:** `python -m nola.pipeline <step>`. Steps are listed in `python -m nola.pipeline -h`.
+- **Frontend without data:** `python -m nola.pipeline map --sample` writes `outputs/maps/map_v2_sample.html` and `map_v2_public_sample.html` from synthetic data in a few seconds. Use these to work on the map; the real maps need the full pipeline.
+- **Map v2 features:** find a block by name, click a hex for its funnel vs. citywide, district filter zooms to the district, and the URL keeps the current view (`#layer=…&d=7&hex=…`) so a link reopens it. Scorecards link to the map and back. Share only `map_v2_public.html` outside the team until District 7 has reviewed the watch list.
 - **Dev pull:** `make sample` caps each table at 20k rows. The sample is fine for building UI, but the funnel numbers are meaningless on it because the CFS and EPR samples barely overlap.
 - **Faster fetch:** `python -m nola.pipeline fetch --sources epr`, `--sources service_311`, and `--sources calls_for_service --years 2019 2020` and so on can run in separate terminals.
 - **Population:** the Census API now requires a key. Without `CENSUS_API_KEY` in `.env`, the population step downloads the ACS 2022 5-year block-group file from Census TIGER/Line instead (no key needed).
@@ -48,7 +50,7 @@ fetch → dictionary → clean → join → qa → h3 → calendar → tables �
 | `panel` | lead–lag panel: streetlight outages → nighttime crime calls | `tables/models_lead_lag_panel.csv` |
 | `dedup` | 311 rule tuned on city duplicate labels; CFS rule vs CAD `DUP`; 100-cluster hand-check sheet | `tables/dedup_*.csv` |
 | `scorecards` | one HTML page per NOPD district plus an index | `scorecards/index.html` |
-| `map` | Map v1 (density) and Map v2 (funnel layers, 311 overlay, flags, hotspots) | `maps/map_v1.html`, `maps/map_v2.html` |
+| `map` | Map v1 (density) and Map v2 (funnel layers, 311 overlay, flags, hotspots). Map v2 is written twice: internal (with the under-reporting watch list) and public (without it) | `maps/map_v1.html`, `maps/map_v2.html`, `maps/map_v2_public.html` |
 
 ## Data (never committed)
 

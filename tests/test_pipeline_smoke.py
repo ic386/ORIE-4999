@@ -60,6 +60,10 @@ def test_pipeline_end_to_end(tmp_path, monkeypatch):
     assert "/*__DATA__*/null" not in html and '"hexes"' in html
     html2 = (dirs["MAPS"] / "map_v2.html").read_text()
     assert '"layers"' in html2 and '"district_outlines"' in html2
+    pub = (dirs["MAPS"] / "map_v2_public.html").read_text()
+    assert '"public":true' in pub and '"underreport"' not in pub.split("const DATA")[1].split("\n")[0]
+    assert (dirs["MAPS"] / "map_v2_sample.html").exists() and (dirs["MAPS"] / "map_v2_public_sample.html").exists()
+    assert "../maps/map_v2.html" in (tmp_path / "scorecards" / "index.html").read_text()
     assert (T / "cleaning_log.csv").exists()
     assert (T / "models_coefficients.csv").exists()
     assert (T / "underreport_placebo.csv").exists()

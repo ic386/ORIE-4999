@@ -250,19 +250,24 @@ def _map_v2(j, pop):
                        "eb_rate_call_to_report": tot["n_confirmed_reported"] / tot["n_rep_calls"],
                        "eb_rate_reported_given_confirmed": tot["n_confirmed_reported"] / tot["n_rep_confirmed"]}
     ys = config.years()
-    payload = build_payload_v2(j, m, res=r8, pop=pop,
-                               title="New Orleans: calls → incidents → reports, {}–{}".format(min(ys), max(ys)))
+    title = "New Orleans: calls → incidents → reports, {}–{}".format(min(ys), max(ys))
+    payload = build_payload_v2(j, m, res=r8, pop=pop, title=title)
     render_v2(payload, config.MAPS / "map_v2.html")
+    # public build: no under-reporting watch-list layers (see docs/findings.md, "Needs a person")
+    render_v2(build_payload_v2(j, m, res=r8, pop=pop, title=title, public=True), config.MAPS / "map_v2_public.html")
     return payload
 
 
 def step_map(args):
-    from .maps import build_payload, render, sample_points
+    from .maps import build_payload, render, render_v2, sample_payload_v2, sample_points
 
     res = config.params()["h3"]["public_res"]
     if args.sample:
         payload = build_payload(sample_points(), res=res, title="Map v1 prototype - SYNTHETIC sample data")
         out = render(payload, config.MAPS / "map_v1_sample.html")
+        render_v2(sample_payload_v2(res=res), config.MAPS / "map_v2_sample.html")
+        render_v2(sample_payload_v2(public=True, res=res), config.MAPS / "map_v2_public_sample.html")
+        print("[map] outputs/maps/map_v2_sample.html + map_v2_public_sample.html (synthetic)")
     else:
         j = pd.read_parquet(P / "cfs_epr_h3.parquet")
         j = j[j["stage_call"]]
@@ -277,7 +282,8 @@ def step_map(args):
             print("[map] skipping map_v2 - run conditions/funnel/spatial/underreport first (missing {})".format(missing))
         else:
             p2 = _map_v2(j, pop)
-            print("[map] outputs/maps/map_v2.html ({} hexes, {} layers)".format(len(p2["hexes"]), len(p2["layers"])))
+            print("[map] outputs/maps/map_v2.html ({} hexes, {} layers) + map_v2_public.html".format(
+                len(p2["hexes"]), len(p2["layers"])))
     print("[map] outputs/maps/{} ({} hexes) - open in a browser".format(out.name, len(payload['hexes'])))
 
 

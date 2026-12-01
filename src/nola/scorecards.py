@@ -193,7 +193,7 @@ code{font-size:11px;color:var(--ink2)}
 .note{font-size:12px;color:var(--muted);margin-top:28px;border-top:1px solid var(--line);padding-top:12px}
 @media (max-width:600px){.bar{display:none}}
 </style></head><body><main>
-<div class="nav"><a href="index.html">All districts</a>{% for d in all %}<a href="district_{{ d }}.html">{{ d }}</a>{% endfor %}</div>
+<div class="nav"><a href="../maps/map_v2.html#d={{ c.district }}">Map of District {{ c.district }}</a><a href="index.html">All districts</a>{% for d in all %}<a href="district_{{ d }}.html">{{ d }}</a>{% endfor %}</div>
 <h1>NOPD District {{ c.district }}</h1>
 <p class="sub">Calls for service → confirmed incidents → filed police reports, {{ years }} · population ≈ {{ c.population }} (ACS {{ acs }})</p>
 
@@ -235,7 +235,7 @@ main{max-width:1100px;margin:0 auto;padding:28px 20px}h1{font-size:22px;margin:0
 table{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%}th,td{padding:7px 10px;border-bottom:1px solid #e6e5e1;text-align:right;white-space:nowrap}
 th{font-size:11px;color:#6b6a66;font-weight:500}td:first-child,th:first-child{text-align:left}a{color:#256abf}
 tr.city td{font-weight:600;background:#fafaf8}p{color:#6b6a66}
-</style></head><body><main><h1>NOPD district scorecards</h1><p>{{ years }} · click a district for its full card</p>
+</style></head><body><main><h1>NOPD district scorecards</h1><p>{{ years }} · click a district for its full card · <a href="../maps/map_v2.html">open the map</a></p>
 <div class="wrap"><table><tr><th>District</th>{% for k, l in cols %}<th>{{ l }}</th>{% endfor %}<th>Flagged areas</th></tr>
 {% for d, row in rows %}<tr><td><a href="district_{{ d }}.html">District {{ d }}</a></td>{% for k, l in cols %}<td>{{ row[k] }}</td>{% endfor %}<td>{{ nflags[d] }}</td></tr>{% endfor %}
 <tr class="city"><td>Citywide</td>{% for k, l in cols %}<td>{{ city[k] }}</td>{% endfor %}<td>{{ nflags_total }}</td></tr>
