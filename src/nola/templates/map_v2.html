@@ -34,14 +34,34 @@
   #table th, #table td { padding:4px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
   #table th:first-child, #table td:first-child, #table td:nth-child(2) { text-align:left; }
   #about { right:12px; bottom:16px; max-width:320px; font-size:11px; color:var(--ink2); }
-  @media (max-width:640px) { #about { display:none; } .stat { margin-left:0; text-align:left; } #wrap { height:calc(100vh - 220px); } }
+  .search { display:flex; flex-direction:column; gap:2px; font-size:11px; color:var(--muted); }
+  .search input { font:inherit; padding:4px 6px; border:1px solid var(--line); border-radius:6px; min-width:200px; color:var(--ink); }
+  .badge { display:inline-block; font-size:11px; font-weight:600; padding:1px 7px; border-radius:10px; margin-left:8px; vertical-align:2px; }
+  .badge.int { background:#fbe9e5; color:#8a2f1f; }
+  .badge.pub { background:#e6effa; color:#1c4f8f; }
+  #detail { left:12px; top:12px; width:300px; max-height:calc(100% - 24px); overflow:auto; font-size:12px; }
+  #detail h3 { font-size:13px; margin:0 26px 2px 0; }
+  #detail .x { position:absolute; right:6px; top:4px; border:0; background:none; font-size:18px; line-height:1; cursor:pointer; color:var(--muted); }
+  #detail .meta { color:var(--muted); margin-bottom:8px; }
+  .fn { margin:6px 0 8px; }
+  .fn .lab { display:flex; justify-content:space-between; gap:8px; }
+  .fn .lab b { font-variant-numeric:tabular-nums; }
+  .fn .track { position:relative; height:8px; background:#eeede9; border-radius:4px; margin-top:3px; }
+  .fn .val { position:absolute; left:0; top:0; bottom:0; border-radius:4px; }
+  .fn .city { position:absolute; top:-3px; width:2px; height:14px; background:var(--ink); }
+  .fn .cmp { font-size:11px; color:var(--muted); }
+  #detail .row2 { display:flex; justify-content:space-between; border-top:1px solid var(--line); padding:4px 0; }
+  #detail a { color:var(--accent); }
+  @media (max-width:640px) { #about { display:none; } #detail { width:calc(100% - 24px); max-height:55%; } .search input { min-width:0; width:100%; } .stat { margin-left:0; text-align:left; } #wrap { height:calc(100vh - 220px); } }
 </style>
 </head>
 <body>
 <header>
-  <h1>__TITLE__</h1>
-  <p class="lede">Where does the path from a 911 call to a confirmed incident to a filed police report diverge from the citywide pattern? Hexes are ~0.7 km² (H3 resolution 8). Rates are smoothed so small hexes don't show misleading extremes.</p>
+  <h1>__TITLE__<span id="badge" class="badge"></span></h1>
+  <p class="lede">Where does the path from a 911 call to a confirmed incident to a filed police report diverge from the citywide pattern? Hexes are ~0.7 km² (H3 resolution 8). Rates are smoothed so small hexes don't show misleading extremes. Click a hex for its funnel.</p>
   <div class="filters">
+    <label class="search">Find a block<input id="f-find" list="blocks" placeholder="e.g. Tulane Av" autocomplete="off"></label>
+    <datalist id="blocks"></datalist>
     <label>Layer<select id="f-layer"></select></label>
     <label id="l-year">Year<select id="f-year"></select></label>
     <label id="l-cat">Call category<select id="f-cat"></select></label>
@@ -60,6 +80,7 @@
   <div id="table" class="panel" hidden></div>
   <div id="legend" class="panel"></div>
   <div id="about" class="panel"></div>
+  <div id="detail" class="panel" hidden></div>
 </div>
 <script>
 const DATA = /*__DATA__*/null;
@@ -147,6 +168,80 @@ function colorFor(L, data) {
   return {get: r => hex2rgb(SEQ[binOf(r.v, br)]), legend, title};
 }
 
+// ---------------------------------------------------------------- view mode, search, detail panel
+$("badge").textContent = DATA.public ? "Public view" : "Internal: includes watch-list layers, do not share";
+$("badge").className = "badge " + (DATA.public ? "pub" : "int");
+const latlng = h => { const [la, lo] = h3.cellToLatLng(h); return [lo, la]; };
+const hexIndex = new Map(DATA.hexes.map((h, i) => [h, i]));
+const byLabel = new Map();
+DATA.label.forEach((lab, i) => { if (lab && !byLabel.has(lab)) byLabel.set(lab, i); });
+$("blocks").innerHTML = [...byLabel.keys()].sort().map(l => `<option value="${l.replace(/"/g, "&quot;")}">`).join("");
+let pinned = null;
+
+function flyTo(lon, lat, zoom) {
+  deckgl.setProps({initialViewState: {longitude: lon, latitude: lat, zoom, transitionDuration: 600,
+    transitionInterpolator: new deck.FlyToInterpolator()}});
+}
+function bar(label, v, c, scaleMax) {
+  if (v === null || v === undefined) return "";
+  const w = Math.max(0, Math.min(1, v / scaleMax)) * 100, cw = Math.max(0, Math.min(1, c / scaleMax)) * 100;
+  const diff = c === null || c === undefined ? "" : ((v - c) * 100 >= 0 ? "+" : "") + ((v - c) * 100).toFixed(1) + " pts vs city";
+  const col = c === null || c === undefined || Math.abs(v - c) < 0.02 ? "#9a9892" : (v < c ? "#b8432f" : "#256abf");
+  return `<div class="fn"><div class="lab"><span>${label}</span><b>${pct(v)}</b></div>
+    <div class="track"><div class="val" style="width:${w}%;background:${col}"></div>${c === null || c === undefined ? "" : `<div class="city" style="left:${cw}%"></div>`}</div>
+    <div class="cmp">City ${pct(c)} · ${diff}</div></div>`;
+}
+function showDetail(i) {
+  pinned = i;
+  const m = k => M[k] ? M[k][i] : null, d = DATA.district[i];
+  const card = d !== null && DATA.scorecard_href ? `<a href="${DATA.scorecard_href.replace("{d}", d)}">District ${d} scorecard →</a>` : "";
+  const flag = m("underreport") && m("underreport") !== "none"
+    ? `<p style="color:#b8432f;font-weight:600;margin:6px 0">Watch list: ${DATA.flag_text[m("underreport")]}</p>` : "";
+  $("detail").innerHTML = `<button class="x" title="Close" aria-label="Close">×</button>
+    <h3>${DATA.label[i] || "This area"}</h3>
+    <div class="meta">District ${d ?? "–"}${DATA.pop[i] !== null ? " · ≈ " + fmt.format(Math.round(DATA.pop[i] / 10) * 10) + " residents" : ""} · ~0.7 km² hex</div>
+    <div style="font-size:11px;color:#6b6a66">From a resident call to a filed report (black tick = citywide)</div>
+    ${bar("Call → confirmed incident", m("eb_rate_confirmed"), DATA.city.eb_rate_confirmed, 1)}
+    ${bar("Report-expected call → report", m("eb_rate_call_to_report"), DATA.city.eb_rate_call_to_report, 1)}
+    ${bar("Confirmed → report", m("eb_rate_reported_given_confirmed"), DATA.city.eb_rate_reported_given_confirmed, 1)}
+    <div class="row2"><span>Gone on arrival / unfounded</span><b>${pct(m("share_goa_unf"))}</b></div>
+    <div class="row2"><span>Officer-initiated share</span><b>${pct(m("share_self_initiated_all"))}</b></div>
+    ${m("n_shootings") ? `<div class="row2"><span>Gunfire calls per shooting (${num(m("n_shootings"))} shootings)</span><b>${num(m("calls_per_shooting"))}</b></div>` : ""}
+    <div style="margin-top:8px;font-size:11px;color:#6b6a66">311 requests per 1,000 residents per year</div>
+    <div class="row2"><span>Streetlight outages</span><b>${num(m("streetlight_per_1k"))}</b></div>
+    <div class="row2"><span>Illegal dumping</span><b>${num(m("illegal_dumping_per_1k"))}</b></div>
+    <div class="row2"><span>Blight / property</span><b>${num(m("blight_per_1k"))}</b></div>
+    ${flag}
+    <p style="margin:8px 0 0">${card}</p>
+    <p style="margin:6px 0 0;font-size:11px;color:#6b6a66">Locations are block-masked; read this as the general area, not an address. <code>${DATA.hexes[i]}</code></p>`;
+  $("detail").hidden = false;
+  $("detail").querySelector(".x").addEventListener("click", () => { pinned = null; $("detail").hidden = true; render(); });
+  render();
+}
+$("f-find").addEventListener("change", e => {
+  const i = byLabel.get(e.target.value.trim());
+  if (i === undefined) return;
+  const [lon, lat] = latlng(DATA.hexes[i]);
+  flyTo(lon, lat, 12.6);
+  showDetail(i);
+});
+function zoomToDistrict(d) {
+  const pts = DATA.hexes.filter((h, i) => DATA.district[i] === d).map(latlng);
+  if (!pts.length) { flyTo(-90.02, 29.99, 10.6); return; }
+  const lo = pts.map(p => p[0]), la = pts.map(p => p[1]);
+  const el = $("map");
+  const vp = new deck.WebMercatorViewport({width: el.clientWidth, height: el.clientHeight})
+    .fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], {padding: 60});
+  flyTo(vp.longitude, vp.latitude, Math.min(vp.zoom, 14));
+}
+// shareable state in the URL: #layer=eb_rate_call_to_report&d=7&hex=88...
+function writeHash() {
+  const q = new URLSearchParams({layer: LAYERS[+fl.value].key});
+  if (+fd.value >= 0) q.set("d", fd.value);
+  if (pinned !== null) q.set("hex", DATA.hexes[pinned]);
+  history.replaceState(null, "", "#" + q.toString());
+}
+
 function tooltip(o) {
   if (!o) return null;
   const i = o.i, m = k => M[k] ? M[k][i] : null;
@@ -188,7 +283,8 @@ const deckgl = new deck.Deck({
   parent: $("map"),
   initialViewState: {longitude: -90.02, latitude: 29.99, zoom: 10.6},
   controller: true,
-  getTooltip: ({object}) => tooltip(object)
+  getTooltip: ({object}) => tooltip(object),
+  onClick: ({object}) => { if (object) showDetail(object.i); }
 });
 
 function render() {
@@ -200,11 +296,15 @@ function render() {
   const col = colorFor(L, data);
   deckgl.setProps({layers: [basemap, new deck.H3HexagonLayer({
     id: "hex", data, pickable: true, filled: true, extruded: false,
-    stroked: true, getLineColor: [255, 255, 255], lineWidthMinPixels: 0.5,
+    stroked: true, lineWidthMinPixels: 0.5,
     getHexagon: r => r.hex,
     getFillColor: r => [...col.get(r), L.kind === "category" && (r.v === "ns" || r.v === "none") ? 110 : 205],
-    updateTriggers: {getFillColor: [fl.value, fy.value, fc.value, ft.value, fd.value, fm.value]}
+    getLineColor: r => r.i === pinned ? [255, 196, 0] : [255, 255, 255],
+    getLineWidth: r => r.i === pinned ? 4 : 1, lineWidthUnits: "pixels",
+    updateTriggers: {getFillColor: [fl.value, fy.value, fc.value, ft.value, fd.value, fm.value],
+                     getLineColor: [pinned], getLineWidth: [pinned]}
   }), outlines, labels]});
+  writeHash();
 
   if (dens) {
     const total = data.reduce((s, r) => s + (r.n || 0), 0);
@@ -224,12 +324,25 @@ function render() {
   const sortable = data.filter(r => typeof r.v === "number");
   const top = (sortable.length ? [...sortable].sort((a, b) => b.v - a.v) : data).slice(0, 30);
   $("table").innerHTML = `<table><tr><th>Hex</th><th>Near</th><th>District</th><th>${L.label}</th></tr>` +
-    top.map(r => `<tr><td>${r.hex}</td><td>${DATA.label[r.i] || ""}</td><td>${DATA.district[r.i] ?? "–"}</td><td>${typeof r.v === "number" ? fmtVal(L, r.v) : (L.classes.find(c => c[0] === r.v) || [0, r.v])[1]}</td></tr>`).join("") + `</table>`;
+    top.map(r => `<tr data-i="${r.i}" style="cursor:pointer"><td>${r.hex}</td><td>${DATA.label[r.i] || ""}</td><td>${DATA.district[r.i] ?? "–"}</td><td>${typeof r.v === "number" ? fmtVal(L, r.v) : (L.classes.find(c => c[0] === r.v) || [0, r.v])[1]}</td></tr>`).join("") + `</table>`;
 }
 
-[fl, fy, fc, ft, fd, fm].forEach(el => el.addEventListener("change", render));
+[fl, fy, fc, ft, fm].forEach(el => el.addEventListener("change", render));
+fd.addEventListener("change", () => { zoomToDistrict(+fd.value); render(); });
 $("tablebtn").addEventListener("click", () => { $("table").hidden = !$("table").hidden; });
-render();
+// table rows open the same detail panel
+$("table").addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-i]"); if (!tr) return;
+  const i = +tr.dataset.i, [lon, lat] = latlng(DATA.hexes[i]); flyTo(lon, lat, 12.6); showDetail(i);
+});
+(function readHash() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const li = LAYERS.findIndex(L => L.key === q.get("layer")); if (li >= 0) fl.value = li;
+  if (q.has("d") && dists.includes(+q.get("d"))) { fd.value = q.get("d"); zoomToDistrict(+fd.value); }
+  const hi = hexIndex.get(q.get("hex"));
+  if (hi !== undefined) { const [lon, lat] = latlng(DATA.hexes[hi]); flyTo(lon, lat, 12.6); showDetail(hi); return; }
+  render();
+})();
 </script>
 </body>
 </html>

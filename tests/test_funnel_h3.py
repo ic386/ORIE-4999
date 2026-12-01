@@ -65,3 +65,36 @@ def test_dedup_rule():
     grid = evaluate(df, [6, 48], [0, 1])
     best = grid.iloc[0]
     assert best["recall"] == 1.0 and best["precision"] == 1.0
+
+
+# ------------------------------------------------------------------ Map v2 frontend
+def test_pretty_block():
+    from nola.maps import pretty_block
+
+    assert pretty_block("027XX Tulane Av") == "2700 block of Tulane Av"
+    assert pretty_block("0XX Canal St") == "0 block of Canal St"
+    assert pretty_block("Jackson Square") == "Jackson Square"
+    assert pretty_block(None) == ""
+
+
+def test_map_v2_sample_public_drops_watch_list():
+    from nola.maps import PRIVATE_LAYERS, PRIVATE_METRICS, sample_payload_v2
+
+    internal = sample_payload_v2()
+    public = sample_payload_v2(public=True)
+    keys = lambda p: {L["key"] for L in p["layers"]}  # noqa: E731
+    assert PRIVATE_LAYERS <= keys(internal)
+    assert not PRIVATE_LAYERS & keys(public)
+    assert not PRIVATE_METRICS & set(public["metrics"])
+    assert public["public"] is True and internal["public"] is False
+    assert public["flag_text"] == {}
+    assert "{d}" in public["scorecard_href"]
+    assert any(lab.endswith("block of Tulane Av") or "block of" in lab for lab in public["label"] if lab)
+
+
+def test_map_v2_layer_text_matches_report_definition():
+    from nola.maps import sample_payload_v2
+
+    about = {L["key"]: L["about"] for L in sample_payload_v2()["layers"]}
+    assert "incident report in EPR" not in about["eb_rate_call_to_report"]
+    assert "any EPR record" in about["eb_rate_call_to_report"]
